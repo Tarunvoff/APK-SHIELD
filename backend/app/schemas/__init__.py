@@ -1,0 +1,3 @@
+"""
+APKShield AI — Pydantic Schemas
+"""

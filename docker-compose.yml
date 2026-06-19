@@ -1,0 +1,181 @@
+version: "3.9"
+
+services:
+  # ─────────────────────────────────────────────
+  # PostgreSQL Database
+  # ─────────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: apkshield_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-apkshield}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-apkshield_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-apkshield}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-apkshield}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - apkshield_net
+
+  # ─────────────────────────────────────────────
+  # Redis Cache + Celery Broker
+  # ─────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: apkshield_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - apkshield_net
+
+  # ─────────────────────────────────────────────
+  # MobSF — Mobile Security Framework
+  # ─────────────────────────────────────────────
+  mobsf:
+    image: opensecurity/mobile-security-framework-mobsf:latest
+    container_name: apkshield_mobsf
+    user: root
+    restart: unless-stopped
+    environment:
+      MOBSF_API_KEY: ${MOBSF_API_KEY:-apkshield_mobsf_key_change_me}
+    volumes:
+      - mobsf_data:/home/mobsf/.MobSF
+    ports:
+      - "8008:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    networks:
+      - apkshield_net
+
+  # ─────────────────────────────────────────────
+  # FastAPI Backend
+  # ─────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: apkshield_backend
+    restart: unless-stopped
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-apkshield}:${POSTGRES_PASSWORD:-apkshield_secret}@postgres:5432/${POSTGRES_DB:-apkshield}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - MOBSF_URL=http://mobsf:8000
+      - MOBSF_API_KEY=${MOBSF_API_KEY:-apkshield_mobsf_key_change_me}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY:-}
+      - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-150}
+      - UPLOAD_DIR=/app/uploads
+      - ANALYSIS_DIR=/app/analysis
+      - SECRET_KEY=${SECRET_KEY:-change_me_in_production}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+    volumes:
+      - apk_uploads:/app/uploads
+      - analysis_artifacts:/app/analysis
+      - ./backend:/app
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mobsf:
+        condition: service_started
+    networks:
+      - apkshield_net
+
+  # ─────────────────────────────────────────────
+  # Celery Worker — Background Analysis Tasks
+  # ─────────────────────────────────────────────
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: apkshield_worker
+    restart: unless-stopped
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2 -Q analysis
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-apkshield}:${POSTGRES_PASSWORD:-apkshield_secret}@postgres:5432/${POSTGRES_DB:-apkshield}
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - MOBSF_URL=http://mobsf:8000
+      - MOBSF_API_KEY=${MOBSF_API_KEY:-apkshield_mobsf_key_change_me}
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY:-}
+      - UPLOAD_DIR=/app/uploads
+      - ANALYSIS_DIR=/app/analysis
+      - SECRET_KEY=${SECRET_KEY:-change_me_in_production}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+    volumes:
+      - apk_uploads:/app/uploads
+      - analysis_artifacts:/app/analysis
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - apkshield_net
+
+  # ─────────────────────────────────────────────
+  # Next.js Frontend
+  # ─────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=http://localhost:8001
+    container_name: apkshield_frontend
+    restart: unless-stopped
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8001
+      - NEXT_PUBLIC_APP_NAME=APKShield AI
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - apkshield_net
+
+# ─────────────────────────────────────────────
+# Volumes
+# ─────────────────────────────────────────────
+volumes:
+  postgres_data:
+  redis_data:
+  mobsf_data:
+  apk_uploads:
+  analysis_artifacts:
+
+# ─────────────────────────────────────────────
+# Networks
+# ─────────────────────────────────────────────
+networks:
+  apkshield_net:
+    driver: bridge

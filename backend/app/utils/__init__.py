@@ -1,0 +1,3 @@
+"""
+APKShield AI — Utils init
+"""
