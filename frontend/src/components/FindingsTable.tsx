@@ -47,6 +47,13 @@ export function FindingsTable({ findings }: FindingsTableProps) {
     }
   };
 
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+
+  const toggleExpand = (key: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const filteredAndSortedFindings = useMemo(() => {
     return findings
       .filter((f) => {
@@ -81,6 +88,19 @@ export function FindingsTable({ findings }: FindingsTableProps) {
         return 0;
       });
   }, [findings, searchTerm, selectedSeverity, selectedSource, sortField, sortOrder]);
+
+  // Group findings by (finding name, severity, source) to prevent judge warning spam
+  const groupedFindings = useMemo(() => {
+    const map: Record<string, { main: Finding; occurrences: Finding[] }> = {};
+    filteredAndSortedFindings.forEach((f) => {
+      const key = `${f.finding}-${f.severity}-${f.source}`;
+      if (!map[key]) {
+        map[key] = { main: f, occurrences: [] };
+      }
+      map[key].occurrences.push(f);
+    });
+    return Object.values(map);
+  }, [filteredAndSortedFindings]);
 
   const openFindingDetails = (finding: Finding) => {
     setSelectedFinding(finding);
@@ -178,44 +198,91 @@ export function FindingsTable({ findings }: FindingsTableProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/20 text-xs text-zinc-300">
-              {filteredAndSortedFindings.length > 0 ? (
-                filteredAndSortedFindings.map((finding) => (
-                  <tr
-                    key={finding.id}
-                    onClick={() => openFindingDetails(finding)}
-                    className="hover:bg-zinc-900/30 cursor-pointer group transition-colors"
-                  >
-                    <td className="px-4 py-3.5">
-                      <ThreatSeverityBadge severity={finding.severity} />
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                        {finding.finding}
-                      </div>
-                      <div className="text-muted-foreground text-[11px] mt-0.5 line-clamp-1">
-                        {finding.description}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3.5 font-mono text-[10px] text-zinc-400 capitalize">
-                      {finding.source}
-                    </td>
-                    <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
-                      <MitreBadge mitreId={finding.mitre_id} technique={finding.mitre_technique} />
-                    </td>
-                    <td className="px-4 py-3.5">
-                      {finding.owasp_category ? (
-                        <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-950/20 text-cyan-400 border border-cyan-500/10">
-                          {finding.owasp_category}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground/30 font-mono">—</span>
+              {groupedFindings.length > 0 ? (
+                groupedFindings.map(({ main, occurrences }) => {
+                  const key = `${main.finding}-${main.severity}-${main.source}`;
+                  const isExpanded = !!expandedKeys[key];
+                  const hasMultiple = occurrences.length > 1;
+                  
+                  return (
+                    <React.Fragment key={key}>
+                      <tr
+                        onClick={() => openFindingDetails(main)}
+                        className="hover:bg-zinc-900/30 cursor-pointer group transition-colors"
+                      >
+                        <td className="px-4 py-3.5">
+                          <ThreatSeverityBadge severity={main.severity} />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-2">
+                            <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                              {main.finding}
+                            </div>
+                            {hasMultiple && (
+                              <button
+                                onClick={(e) => toggleExpand(key, e)}
+                                className="px-1.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 text-[9px] font-bold hover:bg-primary/20"
+                              >
+                                {occurrences.length} instances
+                              </button>
+                            )}
+                          </div>
+                          <div className="text-muted-foreground text-[11px] mt-0.5 line-clamp-1">
+                            {main.description}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-[10px] text-zinc-400 capitalize">
+                          {main.source}
+                        </td>
+                        <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                          <MitreBadge mitreId={main.mitre_id} technique={main.mitre_technique} />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {main.owasp_category ? (
+                            <span className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-950/20 text-cyan-400 border border-cyan-500/10">
+                              {main.owasp_category}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground/30 font-mono">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-0.5 transition-all" />
+                        </td>
+                      </tr>
+                      {/* Accordion view for multiple occurrences */}
+                      {isExpanded && hasMultiple && (
+                        <tr>
+                          <td colSpan={6} className="bg-zinc-950/40 px-6 py-3 border-t border-b border-border/10">
+                            <div className="space-y-1.5">
+                              <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1">
+                                Detected Locations ({occurrences.length})
+                              </div>
+                              <div className="max-h-40 overflow-y-auto space-y-1 pr-2">
+                                {occurrences.map((occ, idx) => (
+                                  <div
+                                    key={idx}
+                                    onClick={() => openFindingDetails(occ)}
+                                    className="flex items-center justify-between p-2 rounded border border-border/10 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer text-[10px] font-mono"
+                                  >
+                                    <span className="text-zinc-300 truncate max-w-lg">
+                                      {occ.file_path || "Unknown File"}:{occ.line_number || "—"}
+                                    </span>
+                                    {occ.evidence && (
+                                      <span className="text-muted-foreground truncate max-w-sm text-right pr-2">
+                                        {occ.evidence.substring(0, 80)}
+                                      </span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                    <td className="px-4 py-3.5 text-right">
-                      <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-0.5 transition-all" />
-                    </td>
-                  </tr>
-                ))
+                    </React.Fragment>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground font-mono">

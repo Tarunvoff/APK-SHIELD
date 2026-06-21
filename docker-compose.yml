@@ -85,6 +85,7 @@ services:
       - MOBSF_URL=http://mobsf:8000
       - MOBSF_API_KEY=${MOBSF_API_KEY:-apkshield_mobsf_key_change_me}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
       - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY:-}
       - MAX_UPLOAD_SIZE_MB=${MAX_UPLOAD_SIZE_MB:-150}
       - UPLOAD_DIR=/app/uploads
@@ -125,6 +126,7 @@ services:
       - MOBSF_URL=http://mobsf:8000
       - MOBSF_API_KEY=${MOBSF_API_KEY:-apkshield_mobsf_key_change_me}
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
       - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY:-}
       - UPLOAD_DIR=/app/uploads
       - ANALYSIS_DIR=/app/analysis

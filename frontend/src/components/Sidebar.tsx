@@ -12,6 +12,7 @@ export function Sidebar() {
   const links = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/upload", label: "Analyze APK", icon: Upload },
+    { href: "/architecture", label: "System Architecture", icon: FileText },
   ];
 
   return (

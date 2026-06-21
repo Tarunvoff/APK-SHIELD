@@ -43,6 +43,70 @@ export interface UploadResponse {
   message: string;
 }
 
+// ─── Phase 2 — Dynamic Analysis Types ─────────────────────────────────────────
+export interface RuntimeFinding {
+  hook: string;
+  args: Record<string, unknown>;
+  severity: "HIGH" | "MEDIUM" | "LOW";
+  fraud_signal: string;
+  timestamp: string;
+}
+
+export interface NetworkEvent {
+  timestamp: string;
+  method: string;
+  url: string;
+  host: string;
+  path: string;
+  payload_shape: string;
+  content_length: number;
+  status_code?: number;
+  suspicious: boolean;
+}
+
+export interface AttackPhase {
+  phase_number: number;
+  phase_name: string;
+  technique: string;
+  mitre_id: string;
+  mitre_tactic: string;
+  evidence_source: "static" | "runtime" | "network";
+  evidence_detail: string;
+  victim_impact: string;
+  narrative: string;
+}
+
+export interface FactorScore {
+  score: number;
+  rationale: string;
+  key_evidence: string[];
+}
+
+export interface RecommendedAction {
+  action: string;
+  priority: "IMMEDIATE" | "SHORT_TERM" | "LONG_TERM";
+  owner: "SOC" | "FRAUD_TEAM" | "CISO";
+}
+
+export interface BankingFraudBreakdown {
+  factor_scores: {
+    interception_capability: FactorScore;
+    impersonation_capability: FactorScore;
+    evasion_and_persistence: FactorScore;
+    exfiltration_capability: FactorScore;
+    threat_intel_corroboration: FactorScore;
+  };
+  banking_fraud_risk_score: number;
+  severity_band: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  severity_label: string;
+  executive_summary: string;
+  recommended_actions: RecommendedAction[];
+  c2_indicators_to_block: string[];
+  customer_alert_warranted: boolean;
+  customer_alert_message: string;
+  parse_error?: boolean;
+}
+
 // ─── Analysis ─────────────────────────────────────────────────────────────────
 export interface AnalysisDetail {
   analysis_id: string;
@@ -70,6 +134,12 @@ export interface AnalysisDetail {
   ai_assessment?: AIAssessment;
   pipeline_stages?: Record<string, string>;
   error_message?: string | null;
+  // Phase 2 — Dynamic Analysis
+  runtime_findings?: RuntimeFinding[] | null;
+  network_events?: NetworkEvent[] | null;
+  attack_phases?: AttackPhase[] | null;
+  banking_fraud_risk_score?: number | null;
+  banking_fraud_breakdown?: BankingFraudBreakdown | null;
   created_at: string;
   completed_at?: string;
 }
@@ -196,6 +266,8 @@ export interface RecentAnalysis {
   risk_severity?: string;
   malware_family?: string;
   created_at: string;
+  app_name?: string | null;
+  package_name?: string | null;
 }
 
 // ─── AI Copilot ───────────────────────────────────────────────────────────────

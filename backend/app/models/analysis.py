@@ -88,6 +88,13 @@ class Analysis(Base):
     ai_summary = Column(Text, nullable=True)
     ai_assessment = Column(JSON, nullable=True)
 
+    # Phase 2 — Dynamic Analysis
+    runtime_findings = Column(JSON, nullable=True)        # list of Frida hook event dicts
+    network_events = Column(JSON, nullable=True)          # list of mitmproxy capture dicts
+    attack_phases = Column(JSON, nullable=True)           # AI-generated attack chain
+    banking_fraud_risk_score = Column(Integer, nullable=True)  # 0-100
+    banking_fraud_breakdown = Column(JSON, nullable=True)      # 5-factor sub-scores + full Agent 3 output
+
     # Pipeline stages completion
     pipeline_stages = Column(JSON, nullable=True)
 

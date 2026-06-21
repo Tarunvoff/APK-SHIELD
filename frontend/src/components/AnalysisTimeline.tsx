@@ -19,7 +19,7 @@ const STAGE_LABELS: Record<string, string> = {
   quark: "Quark Behavioral Crime Analysis",
   apkid: "APKiD Packer & Obfuscator Detection",
   owasp_masvs: "OWASP MASVS Verification",
-  ai_analyst: "Gemini 2.5 Pro Malware Analysis",
+  ai_analyst: "AI Malware Analysis",
   risk_engine: "Platform Risk Engine Scoring",
   findings_saved: "Database Registry & Finalization",
 };

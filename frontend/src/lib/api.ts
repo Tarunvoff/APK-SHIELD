@@ -90,3 +90,10 @@ export async function downloadReport(analysisId: string, format: "json" | "html"
   link.click();
   document.body.removeChild(link);
 }
+
+// ─── Phase 2: Dynamic Analysis ────────────────────────────────────────────────
+export async function runPhase2AI(analysisId: string): Promise<{ status: string; analysis_id: string; message: string }> {
+  const { data } = await api.post(`/analysis/${analysisId}/run-phase2-ai`);
+  return data;
+}
+

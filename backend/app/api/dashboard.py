@@ -102,6 +102,8 @@ async def get_dashboard_stats(db: AsyncSession = Depends(get_db)):
             {
                 "analysis_id": str(a.id),
                 "filename": a.original_filename,
+                "app_name": a.app_name,
+                "package_name": a.package_name,
                 "status": a.status,
                 "risk_score": a.risk_score,
                 "risk_severity": a.risk_severity,

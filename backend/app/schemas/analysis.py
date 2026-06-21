@@ -50,6 +50,12 @@ class AnalysisDetailResponse(BaseModel):
     ai_summary: Optional[str] = None
     ai_assessment: Optional[dict] = None
     pipeline_stages: Optional[dict] = None
+    # Phase 2 — Dynamic Analysis fields
+    runtime_findings: Optional[list] = None
+    network_events: Optional[list] = None
+    attack_phases: Optional[list] = None
+    banking_fraud_risk_score: Optional[int] = None
+    banking_fraud_breakdown: Optional[dict] = None
     created_at: datetime
     completed_at: Optional[datetime] = None
 

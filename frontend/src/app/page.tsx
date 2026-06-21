@@ -202,11 +202,23 @@ export default function DashboardPage() {
                 {stats.recent_analyses.length > 0 ? (
                   stats.recent_analyses.map((analysis) => (
                     <tr key={analysis.analysis_id} className="hover:bg-zinc-900/20 transition-colors group">
-                      <td className="px-4 py-3.5 font-semibold text-foreground truncate max-w-[200px]">
-                        {analysis.filename}
+                      <td className="px-4 py-3.5 truncate max-w-[220px]">
+                        <div className="font-semibold text-foreground truncate">
+                          {analysis.app_name || analysis.filename}
+                        </div>
+                        {analysis.app_name && (
+                          <div className="text-[10px] text-muted-foreground truncate font-mono">
+                            {analysis.filename}
+                          </div>
+                        )}
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-[10px] text-zinc-400 truncate max-w-[150px]">
-                        {analysis.analysis_id.substring(0, 8)}...
+                      <td className="px-4 py-3.5 truncate max-w-[180px]">
+                        <div className="font-mono text-[10px] text-zinc-300 truncate">
+                          {analysis.package_name || "—"}
+                        </div>
+                        <div className="text-[9px] text-muted-foreground font-mono">
+                          ID: {analysis.analysis_id.substring(0, 8)}...
+                        </div>
                       </td>
                       <td className="px-4 py-3.5">
                         {analysis.status === "completed" ? (

@@ -1,8 +1,11 @@
 """
 APKShield AI — Analysis API Router
-POST /analyze/{id} — trigger pipeline
-GET /analysis/{id} — status + details
-GET /findings/{id} — findings list
+POST /analyze/{id}           — trigger static analysis pipeline
+GET  /analysis/{id}          — status + details (Phase 1 + Phase 2)
+GET  /findings/{id}          — findings list
+POST /analysis/{id}/runtime-findings  — ingest Frida hook events (Phase 2)
+POST /analysis/{id}/network-events    — ingest mitmproxy captures (Phase 2)
+POST /analysis/{id}/run-phase2-ai     — trigger multi-agent AI orchestrator (Phase 2)
 """
 import logging
 from uuid import UUID
@@ -10,12 +13,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from typing import List
 
 from app.models.analysis import Analysis, Finding, AnalysisStatus
 from app.schemas.analysis import AnalysisStatusResponse, AnalysisDetailResponse, AnalyzeRequest
 from app.schemas.findings import FindingsListResponse, FindingResponse
 from app.utils.database import get_db
-from app.workers.tasks import run_analysis
+from app.workers.tasks import run_analysis, run_phase2_ai
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -29,7 +33,7 @@ async def trigger_analysis(
     request: AnalyzeRequest = None,
     db: AsyncSession = Depends(get_db),
 ):
-    """Trigger the full analysis pipeline for an uploaded APK."""
+    """Trigger the full static analysis pipeline for an uploaded APK."""
     result = await db.execute(select(Analysis).where(Analysis.id == analysis_id))
     analysis = result.scalar_one_or_none()
     if not analysis:
@@ -70,7 +74,7 @@ async def trigger_analysis(
 
 @router.get("/analysis/{analysis_id}", response_model=AnalysisDetailResponse)
 async def get_analysis(analysis_id: str, db: AsyncSession = Depends(get_db)):
-    """Get analysis status and full details."""
+    """Get analysis status and full details (Phase 1 + Phase 2 fields)."""
     result = await db.execute(select(Analysis).where(Analysis.id == analysis_id))
     analysis = result.scalar_one_or_none()
     if not analysis:
@@ -101,6 +105,12 @@ async def get_analysis(analysis_id: str, db: AsyncSession = Depends(get_db)):
         ai_summary=analysis.ai_summary,
         ai_assessment=analysis.ai_assessment,
         pipeline_stages=analysis.pipeline_stages,
+        # Phase 2 fields
+        runtime_findings=analysis.runtime_findings,
+        network_events=analysis.network_events,
+        attack_phases=analysis.attack_phases,
+        banking_fraud_risk_score=analysis.banking_fraud_risk_score,
+        banking_fraud_breakdown=analysis.banking_fraud_breakdown,
         created_at=analysis.created_at,
         completed_at=analysis.completed_at,
     )
@@ -157,3 +167,94 @@ async def get_findings(
             for f in findings
         ],
     )
+
+
+# ─── Phase 2: Dynamic Analysis Ingestion ──────────────────────────────────────
+
+@router.post("/analysis/{analysis_id}/runtime-findings")
+async def ingest_runtime_findings(
+    analysis_id: str,
+    payload: List[dict],
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Ingest Frida hook events from frida_runner.py.
+    Stores the full list into analysis.runtime_findings.
+    Body: list of { hook, args, severity, fraud_signal, timestamp } dicts.
+    """
+    result = await db.execute(select(Analysis).where(Analysis.id == analysis_id))
+    analysis = result.scalar_one_or_none()
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+
+    if not isinstance(payload, list):
+        raise HTTPException(status_code=422, detail="Body must be a JSON array of event objects")
+
+    try:
+        analysis.runtime_findings = payload
+        await db.commit()
+        logger.info(f"[Phase2] Stored {len(payload)} runtime findings for {analysis_id}")
+        return {"status": "ok", "count": len(payload)}
+    except Exception as e:
+        logger.exception(f"[Phase2] Failed to store runtime findings: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to store findings: {str(e)}")
+
+
+@router.post("/analysis/{analysis_id}/network-events")
+async def ingest_network_events(
+    analysis_id: str,
+    payload: List[dict],
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Ingest mitmproxy network captures from ingest_network.py.
+    Stores the full list into analysis.network_events.
+    Body: list of { timestamp, method, url, host, path, payload_shape, content_length, suspicious } dicts.
+    """
+    result = await db.execute(select(Analysis).where(Analysis.id == analysis_id))
+    analysis = result.scalar_one_or_none()
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+
+    if not isinstance(payload, list):
+        raise HTTPException(status_code=422, detail="Body must be a JSON array of event objects")
+
+    try:
+        analysis.network_events = payload
+        await db.commit()
+        logger.info(f"[Phase2] Stored {len(payload)} network events for {analysis_id}")
+        return {"status": "ok", "count": len(payload)}
+    except Exception as e:
+        logger.exception(f"[Phase2] Failed to store network events: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to store events: {str(e)}")
+
+
+@router.post("/analysis/{analysis_id}/run-phase2-ai")
+async def trigger_phase2_ai(
+    analysis_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Trigger the multi-agent AI orchestrator (Phase 2).
+    Queues a Celery task; poll GET /analysis/{id} until banking_fraud_risk_score is populated.
+    Returns: { status: "queued", analysis_id }
+    """
+    result = await db.execute(select(Analysis).where(Analysis.id == analysis_id))
+    analysis = result.scalar_one_or_none()
+    if not analysis:
+        raise HTTPException(status_code=404, detail="Analysis not found")
+
+    try:
+        run_phase2_ai.apply_async(
+            args=[analysis_id],
+            queue="analysis",
+        )
+        logger.info(f"[Phase2] Queued phase2 AI task for {analysis_id}")
+        return {
+            "status": "queued",
+            "analysis_id": analysis_id,
+            "message": "Phase 2 AI orchestrator queued. Poll GET /analysis/{id} for banking_fraud_risk_score.",
+        }
+    except Exception as e:
+        logger.exception(f"[Phase2] Failed to queue phase2 task: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to queue task: {str(e)}")

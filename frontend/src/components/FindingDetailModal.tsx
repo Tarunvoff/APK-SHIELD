@@ -180,7 +180,7 @@ export function FindingDetailModal({ finding, isOpen, onClose }: FindingDetailMo
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-foreground leading-tight">Gemini AI Finding Explainer</h2>
+              <h2 className="text-sm font-bold text-foreground leading-tight">AI Finding Explainer</h2>
               <p className="text-[10px] text-muted-foreground font-mono">MITRE ATT&CK &amp; MASVS Tagger</p>
             </div>
           </div>
@@ -244,7 +244,7 @@ export function FindingDetailModal({ finding, isOpen, onClose }: FindingDetailMo
               <div className="flex flex-col items-center justify-center py-12 border border-dashed border-border/40 rounded-xl bg-zinc-950/10 gap-3">
                 <Loader2 className="h-8 w-8 text-primary animate-spin" />
                 <span className="text-xs font-semibold text-muted-foreground font-mono">
-                  Gemini is analyzing threat patterns...
+                  AI is analyzing threat patterns...
                 </span>
               </div>
             ) : error ? (
